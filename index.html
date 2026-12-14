@@ -190,7 +190,84 @@
     padding:7px 10px;backdrop-filter:blur(14px);
   }
   .line b{color:var(--ink);font-weight:700}
-  .foot{font-size:8.5px;line-height:1.3;padding:1px 6px 0}
+  .foot{
+    font:500 9.5px/1.35 inherit;color:rgba(255,255,255,.5);text-align:center;
+    background:var(--panel);border:1px solid var(--line);border-radius:11px;
+    padding:5px 8px;backdrop-filter:blur(14px);
+  }
+
+  /* ---------- set bar ---------- */
+  .setbar{
+    display:flex;align-items:center;gap:8px;
+    background:var(--panel);border:1px solid var(--line);border-radius:13px;
+    padding:7px 10px;backdrop-filter:blur(14px);
+    font:600 12.5px/1.3 inherit;color:var(--dim);
+  }
+  .setbar .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .setbar b{color:var(--ink)}
+  .setbar .ok{color:var(--accent)}
+  .setbar .bad{color:var(--bad)}
+  .setbar button{
+    appearance:none;border:0;border-radius:999px;padding:9px 14px;
+    font:700 12.5px/1 inherit;background:var(--accent);color:#04140d;flex:none;
+  }
+  .setbar button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+
+  /* ---------- sheets ---------- */
+  .sheet{
+    position:fixed;inset:0;z-index:20;display:flex;align-items:flex-start;justify-content:center;
+    padding:16px;overflow:auto;background:rgba(4,7,11,.86);backdrop-filter:blur(10px);
+  }
+  .sheet.hide{display:none}
+  .sheetbox{
+    width:100%;max-width:460px;background:var(--panel-solid);border:1px solid var(--line);
+    border-radius:20px;padding:18px;margin:auto 0;
+  }
+  .sheetbox h1{margin:0 0 12px;font:800 21px/1.2 inherit}
+  .field{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 9px}
+  .field label{font:600 13px/1.3 inherit;color:var(--dim)}
+  .field input,.field select{
+    appearance:none;background:#161d27;border:1px solid var(--line);border-radius:10px;
+    color:var(--ink);font:600 15px/1 inherit;padding:11px 12px;width:120px;text-align:right;
+  }
+  .field select{width:150px;text-align:left}
+  .rules{margin:12px 0 4px;border-top:1px solid var(--line);padding-top:10px}
+  .rules summary{font:600 13px/1.4 inherit;color:var(--dim);cursor:pointer}
+  .rules .field{margin:8px 0 0}
+  .rules .field input{width:96px}
+  .rules p{font:400 11.5px/1.45 inherit;color:rgba(255,255,255,.42);margin:8px 0 0}
+  .sheetbox .go{
+    appearance:none;border:0;border-radius:999px;background:var(--accent);color:#04140d;
+    font:700 16px/1 inherit;padding:15px 20px;width:100%;margin-top:14px;
+  }
+  .sheetbox .go.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);margin-top:8px}
+  .sheetbox .note{font:400 11px/1.45 inherit;color:rgba(255,255,255,.45);margin:12px 0 0}
+  .tally{display:flex;align-items:baseline;gap:10px;margin:2px 0 6px}
+  .tally .n{font:800 40px/1 inherit;letter-spacing:-.02em}
+  .tally .of{font:600 14px/1 inherit;color:var(--dim)}
+  .tally .split{margin-left:auto;font:700 13px/1.2 inherit}
+  .firstbad{font:600 13px/1.45 inherit;color:var(--warn);margin:6px 0 0}
+  .firstbad.none{color:var(--accent)}
+  table.reps{width:100%;border-collapse:collapse;margin:12px 0 0;font:600 12px/1.3 inherit}
+  table.reps th{
+    text-align:right;font:600 9.5px/1.2 inherit;color:var(--dim);letter-spacing:.08em;
+    text-transform:uppercase;padding:0 0 6px;border-bottom:1px solid var(--line);
+  }
+  table.reps th:first-child,table.reps td:first-child{text-align:left}
+  table.reps td{padding:6px 0;text-align:right;border-bottom:1px solid rgba(255,255,255,.06)}
+  table.reps td.v-ok{color:var(--accent)}
+  table.reps td.v-bad{color:var(--bad)}
+  table.reps td small{display:block;font-weight:500;color:var(--dim);font-size:10px}
+  .histrow{
+    display:block;width:100%;text-align:left;appearance:none;cursor:pointer;
+    background:#161d27;border:1px solid var(--line);border-radius:13px;
+    padding:11px 12px;margin:0 0 8px;color:var(--ink);font:inherit;
+  }
+  .histrow .hist-when{display:block;font:600 10px/1.3 inherit;color:var(--dim);letter-spacing:.06em;text-transform:uppercase}
+  .histrow .hist-main{display:block;font:600 13.5px/1.4 inherit;margin-top:3px}
+  .histrow .hist-sub{display:block;font:600 11.5px/1.4 inherit;color:var(--dim);margin-top:2px}
+  .histrow .ok{color:var(--accent)}
+  .histrow .bad{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -222,15 +299,64 @@
     <div class="chip" id="armChip" style="display:none"><span class="k">Arm</span><span class="v" id="armV">–</span></div>
   </div>
 
-  <div class="spacer"></div>
-
   <div class="cue idle" id="cue">Loading…</div>
 
   <div class="line" id="stats">Down – · Up – · Range – · Depth –</div>
 
-  <div class="foot">
-    <b>Estimated, not measured.</b> One phone camera, 3D pose model. Jump height comes from flight time
-    only (h = g·t²/8). Track yourself against yourself, not as lab measurement. Video never leaves your phone.
+  <div class="setbar" id="setbar">
+    <span class="grow" id="setText">No set running</span>
+    <button id="setBtn">New set</button>
+  </div>
+
+  <div class="foot">Estimated from one phone camera, not lab measurement. Nothing is uploaded.</div>
+</div>
+
+<div class="sheet hide" id="setupSheet">
+  <div class="sheetbox">
+    <h1>New set</h1>
+    <div class="field"><label for="fEx">Exercise</label><select id="fEx"></select></div>
+    <div class="field"><label for="fWeight">Weight (kg)</label><input id="fWeight" type="number" inputmode="decimal" min="0" step="0.5" value="40" /></div>
+    <div class="field"><label for="fTarget">Target reps</label><input id="fTarget" type="number" inputmode="numeric" min="1" step="1" value="15" /></div>
+    <details class="rules" id="rulesBox">
+      <summary>Rules for <span id="rulesExName">squat</span></summary>
+      <div class="field"><label for="rKneeMin">Knee at bottom, min</label><input id="rKneeMin" type="number" min="0" max="180" step="1" /></div>
+      <div class="field"><label for="rKneeMax">Knee at bottom, max</label><input id="rKneeMax" type="number" min="0" max="180" step="1" /></div>
+      <div class="field"><label for="rLean">Torso lean, max</label><input id="rLean" type="number" min="0" max="90" step="1" /></div>
+      <div class="field"><label for="rParallel">Thigh off horizontal, max</label><input id="rParallel" type="number" min="0" max="60" step="1" /></div>
+      <p>A rep is correct when it passes every rule. Saved on this phone and used by every set of this exercise.</p>
+    </details>
+    <button class="go" id="btnStartSet">Start set</button>
+    <button class="go ghost" id="btnHistory">Past sets</button>
+    <button class="go ghost" id="btnCancelSetup">Cancel</button>
+    <p class="note">Angles come from one phone camera and are estimates, not lab measurements.</p>
+  </div>
+</div>
+
+<div class="sheet hide" id="histSheet">
+  <div class="sheetbox">
+    <h1>Past sets</h1>
+    <div id="histList"></div>
+    <button class="go" id="btnCloseHist">Close</button>
+    <p class="note">Saved on this phone only. Nothing is uploaded, and clearing this browser's data removes them. Coach and player seeing the same sets needs a server, which is the next step.</p>
+  </div>
+</div>
+
+<div class="sheet hide" id="sumSheet">
+  <div class="sheetbox">
+    <h1 id="sumTitle">Set done</h1>
+    <div class="tally">
+      <span class="n" id="sumReps">0</span><span class="of" id="sumOf">of 15</span>
+      <span class="split" id="sumSplit"></span>
+    </div>
+    <div class="firstbad" id="sumFirst"></div>
+    <table class="reps">
+      <thead><tr><th>Rep</th><th>Knee</th><th>Thigh</th><th>Lean</th><th>Verdict</th></tr></thead>
+      <tbody id="sumRows"></tbody>
+    </table>
+    <button class="go" id="btnAgain">Another set</button>
+    <button class="go ghost" id="btnCloseSum">Done</button>
+    <button class="go ghost" id="btnHistFromSum">Past sets</button>
+    <p class="note" id="sumNote">Saved on this phone. Estimated from a single phone camera, not lab measurement.</p>
   </div>
 </div>
 
@@ -240,8 +366,8 @@
     <p>Prop the phone up 2–3 m away, upright and still, with your whole body in frame. Side-on works best.</p>
     <div class="status" id="status"><span class="spin"></span><span>Loading pose model…</span></div>
     <ul>
-      <li><b>Squat</b> — counts reps from the knee angle, shows down time, up time and knee range.</li>
-      <li><b>Squat jump</b> — finds take-off and landing, flight time, jump height and arm swing.</li>
+      <li><b>Squat</b> · counts reps from the knee angle, shows down time, up time and knee range.</li>
+      <li><b>Squat jump</b> · finds take-off and landing, flight time, jump height and arm swing.</li>
       <li>Nothing is uploaded and nothing is stored.</li>
       <li>If the angles stay as dashes, step back until your feet are in view.</li>
     </ul>
@@ -253,7 +379,7 @@
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/vision_bundle.mjs";
 
 /* =========================================================================
-   TUNING — every threshold the page uses lives here.
+   TUNING · every threshold the page uses lives here.
    ========================================================================= */
 const CFG = {
   // Which exercise is tracked. Only these two are implemented.
@@ -287,6 +413,46 @@ const CFG = {
   WASM_URL: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm",
   MODEL_URL: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
 };
+
+/* =========================================================================
+   EXERCISES · the rules live here as data, not in the code.
+   Add another exercise by adding an entry; the engine reads these fields.
+   "metric" says which joint drives the rep: only "kneeAngle" is implemented,
+   so a deadlift (same joint) works today and a bench press would need a new
+   metric, which is a code change, not a data change.
+   ========================================================================= */
+const EXERCISES = {
+  squat: {
+    name: "Squat",
+    metric: "kneeAngle",
+    standAngle: 160,      // knee angle that counts as standing tall
+    minRepMs: 600,        // anything faster is not a rep
+    rules: {
+      kneeMin: 90,        // knee angle at the bottom: lower bound
+      kneeMax: 100,       // knee angle at the bottom: upper bound (shallower = short)
+      leanMax: 30,        // torso lean from vertical, degrees
+      parallelTol: 12     // thigh within this many degrees of horizontal at the bottom
+    }
+  }
+};
+const RULES_KEY = "mc_rules_v1";
+
+function loadRules() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RULES_KEY) || "{}");
+    for (const id of Object.keys(EXERCISES)) {
+      if (saved[id]) Object.assign(EXERCISES[id].rules, saved[id]);
+    }
+  } catch (e) { /* private mode: keep the defaults */ }
+}
+function saveRules() {
+  try {
+    const out = {};
+    for (const id of Object.keys(EXERCISES)) out[id] = EXERCISES[id].rules;
+    localStorage.setItem(RULES_KEY, JSON.stringify(out));
+  } catch (e) { /* ignore */ }
+}
+loadRules();
 
 /* ========================================================================= */
 const IDX = {
@@ -373,12 +539,20 @@ function readPose(result) {
   // ~0–20° = arm at the side, ~180° = arm overhead.
   const arm = armOk ? angleAt(P[I.hip], P[I.sh], P[I.wr]) : null;
 
+  // thigh angle from horizontal: 0° means the thigh is parallel to the floor.
+  // Needs 3D points, so it only exists when the model returned world landmarks.
+  let thigh = null;
+  if (wlm && Math.min(vis(nlm, I.hip), vis(nlm, I.knee)) >= CFG.MIN_VIS) {
+    const t = sub(P[I.hip], P[I.knee]);
+    thigh = Math.atan2(Math.abs(t.y), Math.hypot(t.x, t.z)) * 180 / Math.PI;
+  }
+
   // ankles and hips in image space, for ground contact and jump height
   const hipY = (nlm[23].y + nlm[24].y) / 2;
   const footY = Math.max(nlm[27].y, nlm[28].y);
   const legLen = Math.abs(footY - hipY);
 
-  return { nlm, side, knee, hip, torso, arm, hipY, footY, legLen, seen: true, ok: knee !== null };
+  return { nlm, side, knee, hip, torso, arm, thigh, kneeVis: vis(nlm, I.knee), hipY, footY, legLen, seen: true, ok: knee !== null };
 }
 
 /* ------------------------------ squat logic ------------------------------ */
@@ -389,68 +563,229 @@ const squat = {
   bottomT: 0,
   minKnee: 180,
   maxKnee: 0,
-  leanAtBottom: 0,
-  last: null            // {down, up, rom, minKnee, lean}
+  maxLean: 0,
+  thighBottom: null,
+  bottomVis: 1,
+  last: null
 };
 
 function resetSquat() {
   squat.phase = "up"; squat.count = 0;
   squat.startT = squat.bottomT = 0;
-  squat.minKnee = 180; squat.maxKnee = 0; squat.leanAtBottom = 0;
+  squat.minKnee = 180; squat.maxKnee = 0; squat.maxLean = 0;
+  squat.thighBottom = null; squat.bottomVis = 1;
   squat.last = null;
 }
 
 function stepSquat(m, now) {
   if (!m || m.knee === null) return null;
+  const ex = EXERCISES[session.ex] || EXERCISES.squat;
+  const stand = ex.standAngle;
   const k = m.knee, lean = m.torso === null ? 0 : m.torso;
 
   if (squat.phase === "up") {
     squat.maxKnee = Math.max(squat.maxKnee, k);
-    if (k < CFG.STAND_ANGLE) {                 // descent starts
+    if (k < stand) {                            // descent starts
       squat.phase = "down";
       squat.startT = now;
       squat.minKnee = k;
       squat.bottomT = now;
-      squat.leanAtBottom = lean;
-      squat.maxKnee = Math.max(squat.maxKnee, k);
+      squat.maxLean = lean;
+      squat.thighBottom = m.thigh;
+      squat.bottomVis = m.kneeVis;
     }
     return null;
   }
 
   // phase === "down"
+  squat.maxLean = Math.max(squat.maxLean, lean);
   if (k < squat.minKnee) {
     squat.minKnee = k;
     squat.bottomT = now;
-    squat.leanAtBottom = lean;
+    squat.thighBottom = m.thigh;
+    squat.bottomVis = m.kneeVis;
   }
-  if (k >= CFG.STAND_ANGLE) {                  // back to standing → rep complete
+  if (k >= stand) {                             // back to standing → rep complete
     const total = now - squat.startT;
     const rep = {
       down: squat.bottomT - squat.startT,
       up: now - squat.bottomT,
       rom: Math.max(0, squat.maxKnee - squat.minKnee),
       minKnee: squat.minKnee,
-      lean: squat.leanAtBottom
+      lean: squat.maxLean,
+      thigh: squat.thighBottom,
+      // the camera lost the knee at the bottom, so the depth here is interpolated
+      estimated: squat.bottomVis < 0.45
     };
     squat.phase = "up";
     squat.maxKnee = k;
-    if (total >= CFG.MIN_REP_MS) {
+    if (total >= ex.minRepMs) {
       squat.count++;
       squat.last = rep;
-      return { rep, cue: squatCue(rep) };
+      return { rep };
     }
   }
   return null;
 }
 
-function squatCue(rep) {
-  if (rep.minKnee > CFG.DEPTH_TARGET) {
-    return { text: `Short — knee only reached ${Math.round(rep.minKnee)}° (target ${CFG.DEPTH_TARGET}°)`, kind: "warn" };
+/* ------------------------------ set / session ---------------------------- */
+const SETS_KEY = "mc_sets_v1";
+const SETS_MAX = 500;          // keep the newest 500 sets, about a year of daily work
+
+const session = {
+  ex: "squat",
+  weight: null,
+  target: 15,
+  active: false,
+  startT: 0,
+  reps: [],      // judged reps of the set running now
+  sets: []       // every set saved on this phone, newest last
+};
+
+function loadSets() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETS_KEY) || "[]");
+    session.sets = Array.isArray(raw) ? raw : [];
+  } catch (e) {
+    session.sets = [];       // private mode or bad data: start empty rather than break
   }
-  if (rep.lean > CFG.LEAN_MAX) {
-    return { text: `Torso leaned ${Math.round(rep.lean)}° — keep the chest up`, kind: "warn" };
+}
+
+function saveSets() {
+  try {
+    if (session.sets.length > SETS_MAX) session.sets = session.sets.slice(-SETS_MAX);
+    localStorage.setItem(SETS_KEY, JSON.stringify(session.sets));
+    return true;
+  } catch (e) {
+    return false;            // storage full or blocked
   }
-  return { text: `Good rep — ${Math.round(rep.rom)}° knee range`, kind: "good" };
+}
+loadSets();
+
+function judgeRep(rep, rules) {
+  const failed = [];
+  if (rep.minKnee > rules.kneeMax) {
+    failed.push({ id: "depth", label: "Depth", text: `knee ${Math.round(rep.minKnee)}° (needs ${rules.kneeMin}–${rules.kneeMax}°)` });
+  } else if (rep.minKnee < rules.kneeMin) {
+    failed.push({ id: "depth", label: "Depth", text: `knee ${Math.round(rep.minKnee)}° (below ${rules.kneeMin}°)` });
+  }
+  if (rep.lean > rules.leanMax) {
+    failed.push({ id: "lean", label: "Torso", text: `lean ${Math.round(rep.lean)}° (max ${rules.leanMax}°)` });
+  }
+  if (rep.thigh !== null && rep.thigh > rules.parallelTol) {
+    failed.push({ id: "parallel", label: "Thigh", text: `thigh ${Math.round(rep.thigh)}° off horizontal (max ${rules.parallelTol}°)` });
+  }
+  return { ok: failed.length === 0, failed };
+}
+
+function onRepDone(rep) {
+  if (!session.active) return;
+  const ex = EXERCISES[session.ex];
+  const verdict = judgeRep(rep, ex.rules);
+  const n = session.reps.length + 1;
+  session.reps.push({
+    n, minKnee: rep.minKnee, thigh: rep.thigh, lean: rep.lean,
+    down: rep.down, up: rep.up, ok: verdict.ok, failed: verdict.failed, estimated: rep.estimated
+  });
+  if (verdict.ok) {
+    setCue(`Rep ${n} good`, "good", 1800);
+  } else {
+    setCue(`Rep ${n} wrong · ${verdict.failed[0].text}`, "bad", 3500);
+  }
+  renderSetBar();
+  if (session.reps.length >= session.target) finishSet();
+}
+
+function startSet(exId, weight, target) {
+  session.ex = exId;
+  session.weight = weight;
+  session.target = target;
+  session.active = true;
+  session.startT = performance.now();
+  session.reps = [];
+  resetSquat();
+  applyMode("squat");
+  setCue(`Set started · ${weight} kg, ${target} reps`, "good", 2200);
+  renderSetBar();
+}
+
+function finishSet() {
+  if (!session.active) return;
+  session.active = false;
+  const set = {
+    id: "set-" + Date.now(),
+    ts: Date.now(), ex: session.ex, weight: session.weight,
+    target: session.target, reps: session.reps.slice()
+  };
+  session.sets.push(set);
+  const saved = saveSets();
+  renderSetBar();
+  showSummary(set, saved);
+}
+
+function setTotals(reps) {
+  let ok = 0, bad = 0, firstBad = null;
+  for (const r of reps) {
+    if (r.ok) ok++; else { bad++; if (!firstBad) firstBad = r; }
+  }
+  return { ok, bad, firstBad };
+}
+
+function renderSetBar() {
+  const text = el("setText"), btn = el("setBtn");
+  if (state.mode !== "squat") { el("setbar").style.display = "none"; return; }
+  el("setbar").style.display = "";
+  if (!session.active) {
+    const last = session.sets[session.sets.length - 1];
+    text.innerHTML = last
+      ? `${last.weight} kg · <b>${last.reps.length}</b> reps · <span class="ok">${setTotals(last.reps).ok} correct</span> · <span class="bad">${setTotals(last.reps).bad} wrong</span>`
+      : "No set running";
+    btn.textContent = "New set";
+    btn.dataset.mode = "new";
+    return;
+  }
+  const t = setTotals(session.reps);
+  text.innerHTML = `${session.weight} kg · <b>${session.reps.length}/${session.target}</b> · <span class="ok">${t.ok}✓</span> · <span class="bad">${t.bad}✗</span>`;
+  btn.textContent = "Finish";
+  btn.dataset.mode = "finish";
+}
+
+function showSummary(set, saved) {
+  const t = setTotals(set.reps);
+  el("sumTitle").textContent = `${EXERCISES[set.ex].name} · ${set.weight} kg`;
+  el("sumReps").textContent = set.reps.length;
+  el("sumOf").textContent = `of ${set.target}`;
+  el("sumSplit").innerHTML = `<span style="color:var(--accent)">${t.ok} correct</span> · <span style="color:var(--bad)">${t.bad} wrong</span>`;
+  if (t.firstBad) {
+    el("sumFirst").className = "firstbad";
+    el("sumFirst").textContent = `First bad rep: #${t.firstBad.n} · ${t.firstBad.failed.map(f => f.text).join(", ")}`;
+  } else if (set.reps.length) {
+    el("sumFirst").className = "firstbad none";
+    el("sumFirst").textContent = "No bad reps in this set.";
+  } else {
+    el("sumFirst").className = "firstbad";
+    el("sumFirst").textContent = "No reps counted.";
+  }
+  const rows = set.reps.map((r) => {
+    const verdict = r.ok ? "correct" : "wrong";
+    const detail = r.ok ? "" : `<small>${r.failed.map(f => f.label).join(", ")}</small>`;
+    const est = r.estimated ? "~" : "";
+    return `<tr>
+      <td>${r.n}${est}</td>
+      <td>${Math.round(r.minKnee)}°</td>
+      <td>${r.thigh === null ? "–" : Math.round(r.thigh) + "°"}</td>
+      <td>${Math.round(r.lean)}°</td>
+      <td class="${r.ok ? "v-ok" : "v-bad"}">${verdict}${detail}</td>
+    </tr>`;
+  }).join("");
+  el("sumRows").innerHTML = rows || `<tr><td colspan="5" style="text-align:center;color:var(--dim)">nothing recorded</td></tr>`;
+  const note = el("sumNote");
+  if (note) {
+    note.textContent = saved === false
+      ? "This set could not be saved on this phone (storage is blocked or full). It is on screen now only."
+      : "Saved on this phone. Estimated from a single phone camera, not lab measurement.";
+  }
+  el("sumSheet").classList.remove("hide");
 }
 
 /* --------------------------- squat-jump logic ----------------------------
@@ -574,7 +909,7 @@ function stepJump(m, now) {
   }
 
   // land when the feet are back on the ground line, or when a body that was falling
-  // has stopped moving down — that needs no ground line, so a drifting baseline can't break it
+  // has stopped moving down · that needs no ground line, so a drifting baseline can't break it
   if (vN > 0.4) jump.falling = true;
   const settled = jump.falling && Math.abs(vN) < 0.25;
   if (footRise < CFG.LAND_FOOT || settled) {
@@ -608,13 +943,13 @@ function stepJump(m, now) {
 function jumpCue(j) {
   const bits = [];
   if (j.takeoffKnee !== null && j.takeoffKnee < CFG.TAKEOFF_KNEE_MIN) {
-    bits.push(`knee ${Math.round(j.takeoffKnee)}° at take-off — extend more`);
+    bits.push(`knee ${Math.round(j.takeoffKnee)}° at take-off · extend more`);
   }
   if (j.armMax !== null && j.armMax < CFG.ARM_SWING_MIN) {
-    bits.push(`arms reached ${Math.round(j.armMax)}° — swing higher`);
+    bits.push(`arms reached ${Math.round(j.armMax)}° · swing higher`);
   }
   if (bits.length) return { text: bits.join(" · "), kind: "warn" };
-  return { text: `Jump ${Math.round(j.height)} cm — ${(j.flight / 1000).toFixed(2)} s flight`, kind: "good" };
+  return { text: `Jump ${Math.round(j.height)} cm · ${(j.flight / 1000).toFixed(2)} s flight`, kind: "good" };
 }
 
 /* -------------------------------- drawing -------------------------------- */
@@ -692,10 +1027,11 @@ function updateHud(m, now) {
   tv.innerHTML = m && m.torso !== null ? Math.round(m.torso) + "<small>°</small>" : "–";
   av.innerHTML = m && m.arm !== null ? Math.round(m.arm) + "<small>°</small>" : "–";
 
-  const n = state.mode === "squat" ? squat.count : jump.count;
+  const inSet = state.mode === "squat" && session.active;
+  const n = state.mode === "squat" ? (inSet ? session.reps.length : squat.count) : jump.count;
   el("count").textContent = n;
   el("countLabel").textContent = state.mode === "squat"
-    ? (n === 1 ? "rep" : "reps")
+    ? (inSet ? "/ " + session.target : (n === 1 ? "rep" : "reps"))
     : (n === 1 ? "jump" : "jumps");
 
   // one compact line of numbers, so the panels stay out of the way of the camera
@@ -730,16 +1066,16 @@ function updateHud(m, now) {
     if (!m) {
       setCue("Step back until your whole body, feet included, is in frame", "idle");
     } else if (m.knee === null) {
-      setCue("Body seen — step back so both feet are in view", "warn");
+      setCue("Body seen · step back so both feet are in view", "warn");
     } else if (state.mode === "squat") {
-      if (m.torso !== null && m.torso > CFG.LEAN_MAX) setCue(`Torso leaning ${Math.round(m.torso)}° — chest up`, "warn");
-      else if (m.knee < CFG.STAND_ANGLE) setCue(`Knee ${Math.round(m.knee)}° — target ${CFG.DEPTH_TARGET}° at the bottom`, "idle");
-      else setCue("Standing tall — start when ready", "idle");
+      if (m.torso !== null && m.torso > CFG.LEAN_MAX) setCue(`Torso leaning ${Math.round(m.torso)}° · chest up`, "warn");
+      else if (m.knee < CFG.STAND_ANGLE) setCue(`Knee ${Math.round(m.knee)}° · target ${CFG.DEPTH_TARGET}° at the bottom`, "idle");
+      else setCue("Standing tall · start when ready", "idle");
     } else {
       if (jump.airborne) setCue("In the air", "idle");
-      else if (m.torso !== null && m.torso > CFG.LEAN_MAX) setCue(`Torso leaning ${Math.round(m.torso)}° — chest up`, "warn");
-      else if (m.knee < CFG.STAND_ANGLE) setCue(`Knee ${Math.round(m.knee)}° — drive up and leave the ground`, "idle");
-      else setCue("Standing — dip and jump", "idle");
+      else if (m.torso !== null && m.torso > CFG.LEAN_MAX) setCue(`Torso leaning ${Math.round(m.torso)}° · chest up`, "warn");
+      else if (m.knee < CFG.STAND_ANGLE) setCue(`Knee ${Math.round(m.knee)}° · drive up and leave the ground`, "idle");
+      else setCue("Standing · dip and jump", "idle");
     }
   }
 }
@@ -836,13 +1172,13 @@ function loop() {
 
       if (state.mode === "squat") {
         const out = stepSquat(m, now);
-        if (out && out.cue) setCue(out.cue.text, out.cue.kind, CFG.CUE_HOLD_MS);
+        if (out && out.rep) onRepDone(out.rep);
       } else {
         const out = stepJump(m, now);
         if (out && out.event) { state.events.push([Math.round(now - state.t0), out.event, Math.round(jump.liveFlight)]); if (state.events.length > 60) state.events.shift(); }
         if (out && out.cue) setCue(out.cue.text, out.cue.kind, CFG.CUE_HOLD_MS);
         else if (out && out.event === "takeoff") setCue("Take-off", "good", 900);
-        else if (out && out.event === "lost") setCue("Lost track of your feet — step back into frame", "warn", 2500);
+        else if (out && out.event === "lost") setCue("Lost track of your feet · step back into frame", "warn", 2500);
       }
 
       // a GPU path that works but crawls is as useless as a broken one: fall back to CPU
@@ -881,9 +1217,10 @@ function applyMode(mode) {
   el("chips").classList.toggle("three", mode !== "jump");
   resetSquat(); resetJump();
   state.cueUntil = 0;
+  renderSetBar();
   setCue(mode === "squat"
-    ? "Squat — stand tall, then descend"
-    : "Squat jump — dip, swing the arms, leave the ground", "idle", 2000);
+    ? "Squat · stand tall, then descend"
+    : "Squat jump · dip, swing the arms, leave the ground", "idle", 2000);
 }
 
 el("modeSquat").addEventListener("click", () => applyMode("squat"));
@@ -891,6 +1228,119 @@ el("modeJump").addEventListener("click", () => applyMode("jump"));
 el("reset").addEventListener("click", () => {
   resetSquat(); resetJump();
   setCue("Counters reset", "idle", 1500);
+});
+
+/* ------------------------------ set controls ----------------------------- */
+const setupSheet = el("setupSheet"), sumSheet = el("sumSheet");
+
+function fillExerciseSelect() {
+  el("fEx").innerHTML = Object.entries(EXERCISES)
+    .map(([id, ex]) => `<option value="${id}">${ex.name}</option>`).join("");
+}
+
+function fillRuleInputs() {
+  const ex = EXERCISES[el("fEx").value] || EXERCISES.squat;
+  el("rulesExName").textContent = ex.name.toLowerCase();
+  el("rKneeMin").value = ex.rules.kneeMin;
+  el("rKneeMax").value = ex.rules.kneeMax;
+  el("rLean").value = ex.rules.leanMax;
+  el("rParallel").value = ex.rules.parallelTol;
+}
+
+function readRuleInputs() {
+  const ex = EXERCISES[el("fEx").value] || EXERCISES.squat;
+  const num = (id, fallback) => {
+    const v = parseFloat(el(id).value);
+    return Number.isFinite(v) ? v : fallback;
+  };
+  ex.rules.kneeMin = num("rKneeMin", ex.rules.kneeMin);
+  ex.rules.kneeMax = num("rKneeMax", ex.rules.kneeMax);
+  ex.rules.leanMax = num("rLean", ex.rules.leanMax);
+  ex.rules.parallelTol = num("rParallel", ex.rules.parallelTol);
+  saveRules();
+}
+
+function openSetup() {
+  fillExerciseSelect();
+  el("fEx").value = session.ex;
+  fillRuleInputs();
+  if (session.weight !== null) el("fWeight").value = session.weight;
+  if (session.target) el("fTarget").value = session.target;
+  setupSheet.classList.remove("hide");
+}
+
+el("fEx").addEventListener("change", fillRuleInputs);
+["rKneeMin", "rKneeMax", "rLean", "rParallel"].forEach((id) =>
+  el(id).addEventListener("change", readRuleInputs));
+
+el("btnCancelSetup").addEventListener("click", () => setupSheet.classList.add("hide"));
+
+el("btnStartSet").addEventListener("click", async () => {
+  readRuleInputs();
+  const weight = parseFloat(el("fWeight").value);
+  const target = parseInt(el("fTarget").value, 10);
+  if (!Number.isFinite(weight) || weight < 0) { el("fWeight").focus(); return; }
+  if (!Number.isFinite(target) || target < 1) { el("fTarget").focus(); return; }
+  setupSheet.classList.add("hide");
+  if (!state.running) await start();
+  if (!state.running) return;               // camera did not start; its message is on screen
+  startSet(el("fEx").value, weight, target);
+});
+
+el("setBtn").addEventListener("click", () => {
+  if (el("setBtn").dataset.mode === "finish") finishSet();
+  else openSetup();
+});
+
+function fmtWhen(ts) {
+  const d = new Date(ts);
+  const day = d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return day + " · " + time;
+}
+
+function renderHistory() {
+  const list = el("histList");
+  if (!session.sets.length) {
+    list.innerHTML = `<p class="note" style="margin:0 0 4px">No sets saved yet. Finish a set and it appears here.</p>`;
+    return;
+  }
+  const rows = session.sets.slice().reverse().map((set) => {
+    const t = setTotals(set.reps);
+    const bad = t.firstBad ? `first bad #${t.firstBad.n}` : "no bad reps";
+    return `<button class="histrow" data-id="${set.id}">
+      <span class="hist-when">${fmtWhen(set.ts)}</span>
+      <span class="hist-main"><b>${EXERCISES[set.ex] ? EXERCISES[set.ex].name : set.ex}</b> · ${set.weight} kg · ${set.reps.length} reps</span>
+      <span class="hist-sub"><span class="ok">${t.ok} correct</span> · <span class="bad">${t.bad} wrong</span> · ${bad}</span>
+    </button>`;
+  }).join("");
+  list.innerHTML = rows;
+  list.querySelectorAll(".histrow").forEach((b) => {
+    b.addEventListener("click", () => {
+      const set = session.sets.find((x) => x.id === b.dataset.id);
+      if (!set) return;
+      el("histSheet").classList.add("hide");
+      showSummary(set, true);
+    });
+  });
+}
+
+function openHistory() {
+  renderHistory();
+  el("histSheet").classList.remove("hide");
+}
+
+el("btnHistory").addEventListener("click", openHistory);
+el("btnHistFromSum").addEventListener("click", () => {
+  el("sumSheet").classList.add("hide");
+  openHistory();
+});
+el("btnCloseHist").addEventListener("click", () => el("histSheet").classList.add("hide"));
+
+el("btnCloseSum").addEventListener("click", () => sumSheet.classList.add("hide"));
+el("btnAgain").addEventListener("click", () => {
+  sumSheet.classList.add("hide");
+  openSetup();
 });
 
 async function start() {
