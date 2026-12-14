@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#080b10" />
+<title>Movement Check</title>
+<style>
+  :root{
+    --bg:#080b10;
+    --panel:rgba(8,11,16,.8);
+    --panel-solid:#0f151d;
+    --line:rgba(255,255,255,.12);
+    --ink:#f2f6fb;
+    --dim:#93a1b3;
+    --accent:#37e0a0;
+    --warn:#ffb347;
+    --bad:#ff6b6b;
+    --air:#5ac8fa;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    overflow:hidden;
+    font-variant-numeric:tabular-nums;
+  }
+  #stage{position:fixed;inset:0;background:#000}
+  #cam{
+    position:absolute;inset:0;width:100%;height:100%;
+    object-fit:cover;background:#000;
+  }
+  #cam.mirror{transform:scaleX(-1)}
+  #overlay{position:absolute;inset:0;width:100%;height:100%}
+
+  /* ---------- HUD ---------- */
+  .hud{
+    position:fixed;inset:0;
+    display:flex;flex-direction:column;
+    padding:calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom));
+    pointer-events:none;
+    gap:8px;
+  }
+  .hud > *{pointer-events:auto}
+
+  .topbar{display:flex;align-items:center;gap:8px}
+  .modes{
+    display:flex;flex:1;background:var(--panel);border:1px solid var(--line);
+    border-radius:999px;padding:4px;backdrop-filter:blur(14px);
+  }
+  .modes button{
+    flex:1;appearance:none;border:0;background:transparent;color:var(--dim);
+    font:600 15px/1 inherit;padding:12px 6px;border-radius:999px;letter-spacing:.02em;
+  }
+  .modes button.on{background:var(--accent);color:#04140d}
+  .iconbtn{
+    appearance:none;border:1px solid var(--line);background:var(--panel);
+    color:var(--ink);border-radius:999px;width:46px;height:46px;font-size:19px;
+    backdrop-filter:blur(14px);
+  }
+
+  .counter{
+    display:inline-flex;align-items:baseline;gap:10px;align-self:flex-start;
+    background:var(--panel);border:1px solid var(--line);border-radius:20px;
+    padding:8px 18px 10px;backdrop-filter:blur(14px);
+  }
+  .counter .num{
+    font:800 clamp(52px,15vw,88px)/0.9 inherit;letter-spacing:-.03em;
+    text-shadow:0 2px 18px rgba(0,0,0,.5);
+  }
+  .counter .unit{font:700 13px/1 inherit;color:var(--dim);letter-spacing:.16em;text-transform:uppercase}
+
+  .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .chips.three{grid-template-columns:repeat(3,1fr)}
+  .chip{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:8px 6px;text-align:center;backdrop-filter:blur(14px);
+  }
+  .chip .k{display:block;font:600 10px/1.2 inherit;color:var(--dim);letter-spacing:.12em;text-transform:uppercase}
+  .chip .v{display:block;font:700 clamp(20px,6.4vw,30px)/1.15 inherit;margin-top:3px;text-shadow:0 1px 10px rgba(0,0,0,.45)}
+  .chip .v small{font-size:.55em;font-weight:600;color:var(--dim);margin-left:1px}
+
+  .spacer{flex:1;min-height:4px}
+
+  .cue{
+    min-height:52px;display:flex;align-items:center;justify-content:center;
+    text-align:center;font:600 clamp(16px,4.6vw,21px)/1.25 inherit;
+    padding:10px 14px;border-radius:16px;
+    background:var(--panel);border:1px solid var(--line);
+    backdrop-filter:blur(14px);color:var(--ink);
+    transition:border-color .2s, color .2s;
+  }
+  .cue.good{border-color:rgba(55,224,160,.55);color:var(--accent)}
+  .cue.warn{border-color:rgba(255,179,71,.55);color:var(--warn)}
+  .cue.bad{border-color:rgba(255,107,107,.55);color:var(--bad)}
+  .cue.idle{color:var(--dim)}
+
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:10px 12px 12px;backdrop-filter:blur(14px);
+  }
+  .card h2{
+    margin:0 0 6px;font:600 10px/1.2 inherit;color:var(--dim);
+    letter-spacing:.14em;text-transform:uppercase;
+  }
+  .bigrow{display:flex;align-items:baseline;gap:8px}
+  .bigrow .n{font:800 clamp(30px,9vw,42px)/1 inherit;letter-spacing:-.02em}
+  .bigrow .n small{font-size:.42em;font-weight:700;color:var(--dim);margin-left:3px}
+  .bigrow .tag{font:600 12px/1 inherit;color:var(--dim);letter-spacing:.04em}
+  .bigrow .state{margin-left:auto;align-self:center}
+  .meta{font:500 12px/1.45 inherit;color:var(--dim);margin-top:8px;text-align:center}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+  .stat{background:rgba(255,255,255,.05);border-radius:11px;padding:7px 5px 8px;text-align:center}
+  .stat .k{
+    display:flex;align-items:flex-end;justify-content:center;min-height:23px;
+    font:600 9px/1.15 inherit;color:var(--dim);letter-spacing:.08em;text-transform:uppercase;
+  }
+  .stat .v{display:block;font:700 15px/1.25 inherit;margin-top:3px}
+  .stat .v small{font-size:.7em;font-weight:600;color:var(--dim)}
+
+  .state{
+    display:inline-flex;align-items:center;gap:7px;
+    font:700 12px/1 inherit;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);
+  }
+  .state i{width:9px;height:9px;border-radius:50%;background:var(--dim);display:block}
+  .state.air{color:var(--air)}
+  .state.air i{background:var(--air);box-shadow:0 0 12px var(--air)}
+  .state.ground i{background:var(--accent)}
+
+  .foot{
+    font:400 9.5px/1.35 inherit;color:rgba(255,255,255,.38);
+    text-align:center;padding:2px 8px 2px;
+  }
+  .foot b{font-weight:600;color:rgba(255,255,255,.5)}
+
+  /* ---------- overlay ---------- */
+  #veil{
+    position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    padding:22px;background:radial-gradient(120% 90% at 50% 0%,#111a25 0%,#05080c 70%);
+    z-index:10;text-align:center;
+  }
+  #veil.hide{display:none}
+  .veilbox{max-width:420px;width:100%}
+  .veilbox h1{margin:0 0 6px;font:800 26px/1.15 inherit;letter-spacing:-.01em}
+  .veilbox p{margin:0 0 14px;font:400 14px/1.5 inherit;color:var(--dim)}
+  .veilbox .status{
+    font:600 14px/1.4 inherit;color:var(--ink);background:var(--panel-solid);
+    border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px;
+    min-height:46px;display:flex;align-items:center;justify-content:center;gap:10px;
+  }
+  .veilbox .status.err{color:var(--bad);border-color:rgba(255,107,107,.4)}
+  .veilbox .status small{display:block;font-weight:400;color:var(--dim);margin-top:4px}
+  .veilbox ul{
+    text-align:left;margin:0 0 16px;padding:0 0 0 18px;
+    font:400 13px/1.6 inherit;color:var(--dim);
+  }
+  .veilbox .go{
+    appearance:none;border:0;border-radius:999px;background:var(--accent);color:#04140d;
+    font:700 16px/1 inherit;padding:16px 26px;width:100%;
+  }
+  .veilbox .go[disabled]{opacity:.55}
+  .spin{
+    width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.25);
+    border-top-color:var(--accent);animation:sp .8s linear infinite;flex:none;
+  }
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+</div>
+
+<div class="hud">
+  <div class="topbar">
+    <div class="modes" role="tablist">
+      <button id="modeSquat" class="on" role="tab">Squat</button>
+      <button id="modeJump" role="tab">Squat jump</button>
+    </div>
+    <button id="reset" class="iconbtn" title="Reset">&#8635;</button>
+  </div>
+
+  <div class="counter">
+    <span class="num" id="count">0</span>
+    <span class="unit" id="countLabel">reps</span>
+  </div>
+
+  <div class="chips three" id="chips">
+    <div class="chip"><span class="k">Knee</span><span class="v" id="kneeV">–</span></div>
+    <div class="chip"><span class="k">Hip</span><span class="v" id="hipV">–</span></div>
+    <div class="chip"><span class="k">Torso</span><span class="v" id="torsoV">–</span></div>
+    <div class="chip" id="armChip" style="display:none"><span class="k">Arm</span><span class="v" id="armV">–</span></div>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="cue idle" id="cue">Loading…</div>
+
+  <!-- squat panel -->
+  <div class="card" id="squatCard">
+    <h2>Last rep</h2>
+    <div class="bigrow">
+      <span class="n" id="romBig">–<small>°</small></span>
+      <span class="tag">knee range of motion</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="k">Down</span><span class="v" id="downV">–</span></div>
+      <div class="stat"><span class="k">Up</span><span class="v" id="upV">–</span></div>
+      <div class="stat"><span class="k">Depth</span><span class="v" id="depthV">–</span></div>
+    </div>
+  </div>
+
+  <!-- jump panel -->
+  <div class="card" id="jumpCard" style="display:none">
+    <h2>Last jump</h2>
+    <div class="bigrow">
+      <span class="n" id="heightBig">–<small>cm</small></span>
+      <span class="state" id="airState"><i></i><span id="airLabel">on ground</span></span>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="k">Flight</span><span class="v" id="flightV">–</span></div>
+      <div class="stat"><span class="k">Take-off knee</span><span class="v" id="toKneeV">–</span></div>
+      <div class="stat"><span class="k">Arm max</span><span class="v" id="armMaxV">–</span></div>
+    </div>
+    <div class="meta" id="jumpMeta">Take-off – · Landing – · Best –</div>
+  </div>
+
+  <div class="foot">
+    <b>Estimated, not measured.</b> One phone camera, 3D pose model. Jump height comes from flight time
+    only (h = g·t²/8). Track yourself against yourself, not as lab measurement. Video never leaves your phone.
+  </div>
+</div>
+
+<div id="veil">
+  <div class="veilbox">
+    <h1>Movement Check</h1>
+    <p>Prop the phone up 2–3 m away, upright and still, with your whole body in frame. Side-on works best.</p>
+    <div class="status" id="status"><span class="spin"></span><span>Loading pose model…</span></div>
+    <ul>
+      <li><b>Squat</b> — counts reps from the knee angle, shows down time, up time and knee range.</li>
+      <li><b>Squat jump</b> — finds take-off and landing, flight time, jump height and arm swing.</li>
+      <li>Nothing is uploaded and nothing is stored.</li>
+    </ul>
+    <button class="go" id="startBtn" disabled>Tap to start camera</button>
+  </div>
+</div>
+
+<script type="module">
+import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/vision_bundle.mjs";
+
+/* =========================================================================
+   TUNING — every threshold the page uses lives here.
+   ========================================================================= */
+const CFG = {
+  // Which exercise is tracked. Only these two are implemented.
+  MODES: ["squat", "jump"],
+  DEFAULT_MODE: "squat",
+
+  // --- squat ---
+  STAND_ANGLE: 160,     // knee angle above this = standing tall
+  DOWN_ANGLE: 100,      // knee angle below this = clearly in the hole
+  DEPTH_TARGET: 110,    // a rep whose lowest knee angle stayed above this is "short"
+  LEAN_MAX: 35,         // torso lean past this (degrees from vertical) gets a cue
+  MIN_REP_MS: 600,      // anything faster than this is not counted as a rep
+
+  // --- squat jump ---
+  LIFT: 0.06,           // hips must rise this fraction of leg length to call take-off
+  FOOT_LIFT: 0.05,      // and the feet must leave the ground by this fraction of leg length
+  LAND_FOOT: 0.02,      // feet back within this of the ground line = landed
+  DIP: 0.12,            // hips dropping this much below the standing line arms a jump
+  CONFIRM_FRAMES: 2,    // consecutive frames needed to call take-off or landing
+  MAX_FLIGHT_MS: 1100,  // longer than this and we lost tracking, not a jump
+  MIN_FLIGHT_MS: 90,
+  MAX_HEIGHT_CM: 130,   // anything taller than this is a tracking error, not a jump
+  G: 9.81,              // gravity, m/s²  → height = G * t² / 8
+  TAKEOFF_KNEE_MIN: 155,// take-off with knees less extended than this gets a cue
+  ARM_SWING_MIN: 90,    // arm angle under this at take-off = arms did not come up
+
+  // --- shared ---
+  MIN_VIS: 0.5,         // landmark visibility needed to trust an angle
+  TARGET_FPS: 30,
+  CUE_HOLD_MS: 3500,
+  WASM_URL: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm",
+  MODEL_URL: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
+};
+
+/* ========================================================================= */
+const IDX = {
+  L: { sh: 11, el: 13, wr: 15, hip: 23, knee: 25, ankle: 27 },
+  R: { sh: 12, el: 14, wr: 16, hip: 24, knee: 26, ankle: 28 }
+};
+const BONES = [
+  [11,12],[11,23],[12,24],[23,24],
+  [11,13],[13,15],[12,14],[14,16],
+  [23,25],[25,27],[24,26],[26,28],
+  [27,29],[29,31],[27,31],[28,30],[30,32],[28,32],
+  [15,17],[15,19],[15,21],[17,19],[16,18],[16,20],[18,20]
+];
+
+const el = (id) => document.getElementById(id);
+const video = el("cam");
+const canvas = el("overlay");
+const ctx = canvas.getContext("2d");
+
+const state = {
+  mode: CFG.DEFAULT_MODE,
+  pose: null,
+  stream: null,
+  running: false,
+  mirrored: false,
+  t0: 0,
+  lastVideoTime: -1,
+  fps: 0,
+  lastHudAt: 0,
+  cueUntil: 0,
+  cueKind: "idle"
+};
+
+/* ------------------------------- geometry -------------------------------- */
+const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: (a.z || 0) - (b.z || 0) });
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+const len = (a) => Math.hypot(a.x, a.y, a.z);
+function angleAt(a, b, c) {           // angle at b, in degrees
+  const u = sub(a, b), v = sub(c, b);
+  const d = dot(u, v) / ((len(u) * len(v)) || 1);
+  return Math.acos(Math.max(-1, Math.min(1, d))) * 180 / Math.PI;
+}
+function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: ((a.z || 0) + (b.z || 0)) / 2 }; }
+const vis = (lm, i) => (lm && lm[i] && typeof lm[i].visibility === "number") ? lm[i].visibility : 1;
+
+/* --------------------------- per-frame metrics --------------------------- */
+function readPose(result) {
+  const nlm = result && result.landmarks && result.landmarks[0];
+  if (!nlm || nlm.length < 29) return null;
+  const wlm = (result.worldLandmarks && result.worldLandmarks[0] && result.worldLandmarks[0].length >= 29)
+    ? result.worldLandmarks[0] : null;
+  const P = wlm || nlm;
+
+  // pick the side we can see better
+  const lScore = vis(nlm, 23) + vis(nlm, 25) + vis(nlm, 27);
+  const rScore = vis(nlm, 24) + vis(nlm, 26) + vis(nlm, 28);
+  const side = lScore >= rScore ? "L" : "R";
+  const I = IDX[side];
+
+  const kneeOk = Math.min(vis(nlm, I.hip), vis(nlm, I.knee), vis(nlm, I.ankle)) >= CFG.MIN_VIS;
+  const hipOk = Math.min(vis(nlm, I.sh), vis(nlm, I.hip), vis(nlm, I.knee)) >= CFG.MIN_VIS;
+  const armOk = Math.min(vis(nlm, I.sh), vis(nlm, I.wr)) >= CFG.MIN_VIS;
+
+  const knee = kneeOk ? angleAt(P[I.hip], P[I.knee], P[I.ankle]) : null;
+  const hip = hipOk ? angleAt(P[I.sh], P[I.hip], P[I.knee]) : null;
+
+  // torso lean: mid-hip → mid-shoulder against vertical
+  let torso = null;
+  const mh = mid(P[23], P[24]), ms = mid(P[11], P[12]);
+  if (Math.min(vis(nlm, 11), vis(nlm, 12), vis(nlm, 23), vis(nlm, 24)) >= CFG.MIN_VIS) {
+    const t = sub(ms, mh);
+    const l = len(t) || 1;
+    torso = Math.acos(Math.max(-1, Math.min(1, (-t.y) / l))) * 180 / Math.PI;
+  }
+
+  // arm swing: angle at the shoulder between the hip and the wrist.
+  // ~0–20° = arm at the side, ~180° = arm overhead.
+  const arm = armOk ? angleAt(P[I.hip], P[I.sh], P[I.wr]) : null;
+
+  // ankles and hips in image space, for ground contact and jump height
+  const hipY = (nlm[23].y + nlm[24].y) / 2;
+  const footY = Math.max(nlm[27].y, nlm[28].y);
+  const legLen = Math.abs(footY - hipY);
+
+  return { nlm, side, knee, hip, torso, arm, hipY, footY, legLen, ok: knee !== null };
+}
+
+/* ------------------------------ squat logic ------------------------------ */
+const squat = {
+  phase: "up",          // "up" (standing) | "down" (in the rep)
+  count: 0,
+  startT: 0,
+  bottomT: 0,
+  minKnee: 180,
+  maxKnee: 0,
+  leanAtBottom: 0,
+  last: null            // {down, up, rom, minKnee, lean}
+};
+
+function resetSquat() {
+  squat.phase = "up"; squat.count = 0;
+  squat.startT = squat.bottomT = 0;
+  squat.minKnee = 180; squat.maxKnee = 0; squat.leanAtBottom = 0;
+  squat.last = null;
+}
+
+function stepSquat(m, now) {
+  if (!m || m.knee === null) return null;
+  const k = m.knee, lean = m.torso === null ? 0 : m.torso;
+
+  if (squat.phase === "up") {
+    squat.maxKnee = Math.max(squat.maxKnee, k);
+    if (k < CFG.STAND_ANGLE) {                 // descent starts
+      squat.phase = "down";
+      squat.startT = now;
+      squat.minKnee = k;
+      squat.bottomT = now;
+      squat.leanAtBottom = lean;
+      squat.maxKnee = Math.max(squat.maxKnee, k);
+    }
+    return null;
+  }
+
+  // phase === "down"
+  if (k < squat.minKnee) {
+    squat.minKnee = k;
+    squat.bottomT = now;
+    squat.leanAtBottom = lean;
+  }
+  if (k >= CFG.STAND_ANGLE) {                  // back to standing → rep complete
+    const total = now - squat.startT;
+    const rep = {
+      down: squat.bottomT - squat.startT,
+      up: now - squat.bottomT,
+      rom: Math.max(0, squat.maxKnee - squat.minKnee),
+      minKnee: squat.minKnee,
+      lean: squat.leanAtBottom
+    };
+    squat.phase = "up";
+    squat.maxKnee = k;
+    if (total >= CFG.MIN_REP_MS) {
+      squat.count++;
+      squat.last = rep;
+      return { rep, cue: squatCue(rep) };
+    }
+  }
+  return null;
+}
+
+function squatCue(rep) {
+  if (rep.minKnee > CFG.DEPTH_TARGET) {
+    return { text: `Short — knee only reached ${Math.round(rep.minKnee)}° (target ${CFG.DEPTH_TARGET}°)`, kind: "warn" };
+  }
+  if (rep.lean > CFG.LEAN_MAX) {
+    return { text: `Torso leaned ${Math.round(rep.lean)}° — keep the chest up`, kind: "warn" };
+  }
+  return { text: `Good rep — ${Math.round(rep.rom)}° knee range`, kind: "good" };
+}
+
+/* --------------------------- squat-jump logic ----------------------------
+   Take-off and landing come from two things moving together: the hips rise and
+   the feet leave the ground, both measured against the leg length so the
+   thresholds hold at any camera distance. A countermovement dip has to come
+   first, which keeps ordinary tracking noise from counting as a jump.
+   Height is then read off flight time only: h = g·t²/8.                       */
+const jump = {
+  count: 0,
+  scale: null,          // leg length in normalized image units
+  hipBase: null,        // standing hip line
+  footBase: null,       // ground line under the feet
+  armed: false,         // a countermovement dip was seen
+  airborne: false,
+  riseCount: 0, landCount: 0,
+  takeoffT: 0, landT: 0,
+  takeoffKnee: null, takeoffArm: null, armMax: null,
+  last: null,
+  best: 0,
+  liveFlight: 0
+};
+
+function resetJump() {
+  jump.count = 0; jump.scale = null; jump.hipBase = null; jump.footBase = null;
+  jump.armed = false; jump.airborne = false;
+  jump.riseCount = jump.landCount = 0;
+  jump.takeoffT = jump.landT = 0;
+  jump.takeoffKnee = jump.takeoffArm = jump.armMax = null;
+  jump.last = null; jump.best = 0; jump.liveFlight = 0;
+}
+
+function stepJump(m, now) {
+  if (!m || m.legLen < 0.05) return null;
+
+  if (jump.scale === null) {                       // first frames: learn the standing lines
+    jump.scale = m.legLen;
+    jump.hipBase = m.hipY;
+    jump.footBase = m.footY;
+    return null;
+  }
+
+  const hipRise = (jump.hipBase - m.hipY) / jump.scale;   // > 0 = hips above standing line
+  const footRise = (jump.footBase - m.footY) / jump.scale;// > 0 = feet above the ground line
+
+  if (!jump.airborne) {
+    // track the standing lines slowly, and watch for the countermovement
+    jump.scale = jump.scale * 0.98 + m.legLen * 0.02;
+    jump.hipBase = jump.hipBase * 0.97 + m.hipY * 0.03;
+    jump.footBase = jump.footBase * 0.97 + m.footY * 0.03;
+
+    if (hipRise < -CFG.DIP || (m.knee !== null && m.knee < 130)) jump.armed = true;
+
+    if (jump.armed && hipRise > CFG.LIFT && footRise > CFG.FOOT_LIFT) {
+      if (++jump.riseCount >= CFG.CONFIRM_FRAMES) {
+        jump.airborne = true;
+        jump.armed = false;
+        jump.takeoffT = now - (CFG.CONFIRM_FRAMES - 1) * (1000 / CFG.TARGET_FPS);
+        jump.takeoffKnee = m.knee;
+        jump.takeoffArm = m.arm;
+        jump.armMax = m.arm;
+        jump.riseCount = 0; jump.landCount = 0;
+        return { event: "takeoff" };
+      }
+    } else {
+      jump.riseCount = 0;
+    }
+    return null;
+  }
+
+  // in the air
+  if (m.arm !== null) jump.armMax = jump.armMax === null ? m.arm : Math.max(jump.armMax, m.arm);
+  jump.liveFlight = now - jump.takeoffT;
+
+  const flight = jump.liveFlight;
+  if (flight > CFG.MAX_FLIGHT_MS) {                // never came down: tracking was lost
+    jump.airborne = false; jump.riseCount = 0; jump.landCount = 0;
+    jump.hipBase = m.hipY; jump.footBase = m.footY;
+    return { event: "lost" };
+  }
+
+  if (footRise < CFG.LAND_FOOT) {
+    if (++jump.landCount >= CFG.CONFIRM_FRAMES) {
+      jump.landT = now;
+      jump.airborne = false; jump.riseCount = 0; jump.landCount = 0;
+      jump.hipBase = m.hipY; jump.footBase = m.footY;
+
+      const t = flight / 1000;
+      const height = CFG.G * t * t / 8 * 100;      // cm
+      if (flight < CFG.MIN_FLIGHT_MS || height > CFG.MAX_HEIGHT_CM) {
+        return { event: "lost" };
+      }
+      jump.count++;
+      jump.best = Math.max(jump.best, height);
+      jump.last = {
+        flight, height,
+        takeoffKnee: jump.takeoffKnee,
+        armMax: jump.armMax,
+        takeoffT: jump.takeoffT,
+        landT: jump.landT
+      };
+      return { event: "land", cue: jumpCue(jump.last) };
+    }
+  } else {
+    jump.landCount = 0;
+  }
+  return null;
+}
+
+function jumpCue(j) {
+  const bits = [];
+  if (j.takeoffKnee !== null && j.takeoffKnee < CFG.TAKEOFF_KNEE_MIN) {
+    bits.push(`knee ${Math.round(j.takeoffKnee)}° at take-off — extend more`);
+  }
+  if (j.armMax !== null && j.armMax < CFG.ARM_SWING_MIN) {
+    bits.push(`arms reached ${Math.round(j.armMax)}° — swing higher`);
+  }
+  if (bits.length) return { text: bits.join(" · "), kind: "warn" };
+  return { text: `Jump ${Math.round(j.height)} cm — ${(j.flight / 1000).toFixed(2)} s flight`, kind: "good" };
+}
+
+/* -------------------------------- drawing -------------------------------- */
+function fitCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(canvas.clientWidth * dpr);
+  canvas.height = Math.round(canvas.clientHeight * dpr);
+}
+window.addEventListener("resize", fitCanvas);
+
+function drawSkeleton(m) {
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  if (!m) return;
+
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const scale = Math.max(w / vw, h / vh);            // object-fit: cover
+  const ox = (w - vw * scale) / 2, oy = (h - vh * scale) / 2;
+  const px = (x) => ox + (state.mirrored ? 1 - x : x) * vw * scale;
+  const py = (y) => oy + y * vh * scale;
+
+  const lm = m.nlm;
+  const lw = Math.max(2, w * 0.004);
+
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  ctx.strokeStyle = "rgba(55,224,160,.85)";
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  for (const [a, b] of BONES) {
+    if (!lm[a] || !lm[b]) continue;
+    if (vis(lm, a) < 0.25 || vis(lm, b) < 0.25) continue;
+    ctx.moveTo(px(lm[a].x), py(lm[a].y));
+    ctx.lineTo(px(lm[b].x), py(lm[b].y));
+  }
+  ctx.stroke();
+
+  // joints
+  ctx.fillStyle = "#ffffff";
+  for (let i = 11; i < lm.length; i++) {
+    if (!lm[i] || vis(lm, i) < 0.25) continue;
+    ctx.beginPath();
+    ctx.arc(px(lm[i].x), py(lm[i].y), lw * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // highlight the tracked side's knee
+  const I = IDX[m.side];
+  if (lm[I.knee] && vis(lm, I.knee) >= 0.3) {
+    ctx.strokeStyle = "#37e0a0";
+    ctx.lineWidth = lw * 2.2;
+    ctx.beginPath();
+    ctx.arc(px(lm[I.knee].x), py(lm[I.knee].y), lw * 3.6, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+/* --------------------------------- HUD ----------------------------------- */
+function setCue(text, kind, holdMs) {
+  const c = el("cue");
+  c.textContent = text;
+  c.className = "cue " + (kind || "idle");
+  state.cueKind = kind || "idle";
+  if (holdMs) state.cueUntil = performance.now() + holdMs;
+}
+
+function fmtSec(ms) { return (ms / 1000).toFixed(2) + "s"; }
+
+function updateHud(m, now) {
+  // live angles
+  const kv = el("kneeV"), hv = el("hipV"), tv = el("torsoV"), av = el("armV");
+  kv.innerHTML = m && m.knee !== null ? Math.round(m.knee) + "<small>°</small>" : "–";
+  hv.innerHTML = m && m.hip !== null ? Math.round(m.hip) + "<small>°</small>" : "–";
+  tv.innerHTML = m && m.torso !== null ? Math.round(m.torso) + "<small>°</small>" : "–";
+  av.innerHTML = m && m.arm !== null ? Math.round(m.arm) + "<small>°</small>" : "–";
+
+  const n = state.mode === "squat" ? squat.count : jump.count;
+  el("count").textContent = n;
+  el("countLabel").textContent = state.mode === "squat"
+    ? (n === 1 ? "rep" : "reps")
+    : (n === 1 ? "jump" : "jumps");
+
+  if (state.mode === "squat") {
+    const r = squat.last;
+    el("romBig").innerHTML = r ? Math.round(r.rom) + "<small>°</small>" : "–<small>°</small>";
+    el("downV").textContent = r ? fmtSec(r.down) : "–";
+    el("upV").textContent = r ? fmtSec(r.up) : "–";
+    el("depthV").innerHTML = r ? Math.round(r.minKnee) + "<small>°</small>" : "–";
+  } else {
+    const j = jump.last;
+    el("heightBig").innerHTML = j ? Math.round(j.height) + "<small>cm</small>" : "–<small>cm</small>";
+    el("flightV").textContent = j ? fmtSec(j.flight) : "–";
+    el("toKneeV").innerHTML = j && j.takeoffKnee !== null ? Math.round(j.takeoffKnee) + "<small>°</small>" : "–";
+    el("armMaxV").innerHTML = j && j.armMax !== null ? Math.round(j.armMax) + "<small>°</small>" : "–";
+    el("jumpMeta").textContent = j
+      ? `Take-off ${((j.takeoffT - state.t0) / 1000).toFixed(2)}s · Landing ${((j.landT - state.t0) / 1000).toFixed(2)}s · Best ${Math.round(jump.best)} cm`
+      : `Take-off – · Landing – · Best ${jump.best > 0 ? Math.round(jump.best) + " cm" : "–"}`;
+
+    const st = el("airState"), lbl = el("airLabel");
+    if (jump.airborne) {
+      st.className = "state air";
+      lbl.textContent = "air " + (jump.liveFlight / 1000).toFixed(2) + "s";
+    } else {
+      st.className = "state ground";
+      lbl.textContent = "on ground";
+    }
+  }
+
+  // live cue when nothing fresh is being held
+  if (now > state.cueUntil) {
+    if (!m || m.knee === null) {
+      setCue("Step into frame — whole body in view", "idle");
+    } else if (state.mode === "squat") {
+      if (m.torso !== null && m.torso > CFG.LEAN_MAX) setCue(`Torso leaning ${Math.round(m.torso)}° — chest up`, "warn");
+      else if (m.knee < CFG.STAND_ANGLE) setCue(`Knee ${Math.round(m.knee)}° — target ${CFG.DEPTH_TARGET}° at the bottom`, "idle");
+      else setCue("Standing tall — start when ready", "idle");
+    } else {
+      if (jump.airborne) setCue("In the air", "idle");
+      else if (m.torso !== null && m.torso > CFG.LEAN_MAX) setCue(`Torso leaning ${Math.round(m.torso)}° — chest up`, "warn");
+      else if (m.knee < CFG.STAND_ANGLE) setCue(`Knee ${Math.round(m.knee)}° — drive up and leave the ground`, "idle");
+      else setCue("Standing — dip and jump", "idle");
+    }
+  }
+}
+
+/* ------------------------------- detection ------------------------------- */
+async function loadPose() {
+  const fileset = await FilesetResolver.forVisionTasks(CFG.WASM_URL);
+  const opts = (delegate) => ({
+    baseOptions: { modelAssetPath: CFG.MODEL_URL, delegate },
+    runningMode: "VIDEO",
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.5,
+    minPosePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5
+  });
+  try {
+    return await PoseLandmarker.createFromOptions(fileset, opts("GPU"));
+  } catch (e) {
+    return await PoseLandmarker.createFromOptions(fileset, opts("CPU"));
+  }
+}
+
+async function openCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw Object.assign(new Error("nocam"), { code: "nosupport" });
+  }
+  const attempts = [
+    { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false },
+    { video: { facingMode: "environment" }, audio: false },
+    { video: true, audio: false }
+  ];
+  let lastErr;
+  for (const constraints of attempts) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const track = stream.getVideoTracks()[0];
+      const settings = track.getSettings ? track.getSettings() : {};
+      state.mirrored = settings.facingMode === "user";
+      video.classList.toggle("mirror", state.mirrored);
+      video.srcObject = stream;
+      state.stream = stream;
+      await video.play();
+      return;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+function cameraMessage(e) {
+  const name = (e && (e.name || e.code)) || "";
+  if (!window.isSecureContext) {
+    return "This page has to be opened over https:// for the camera to work.";
+  }
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return "Camera permission was denied. Tap the padlock or camera icon in the address bar, set Camera to Allow, then tap Retry.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "nosupport") {
+    return "No camera found. Open this page on the phone you want to use.";
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return "The camera is already in use by another app. Close it and tap Retry.";
+  }
+  return "Could not start the camera. Tap Retry, and check the browser has camera access for this site.";
+}
+
+function setStatus(text, isErr, spin) {
+  const s = el("status");
+  s.className = "status" + (isErr ? " err" : "");
+  s.innerHTML = (spin ? '<span class="spin"></span>' : "") + "<span>" + text + "</span>";
+}
+
+function showVeil(on) { el("veil").classList.toggle("hide", !on); }
+
+/* --------------------------------- loop ---------------------------------- */
+function loop() {
+  if (!state.running) return;
+  const now = performance.now();
+  if (video.readyState >= 2 && state.pose) {
+    if (video.currentTime !== state.lastVideoTime) {
+      state.lastVideoTime = video.currentTime;
+      let result = null;
+      try {
+        result = state.pose.detectForVideo(video, now);
+      } catch (e) { /* keep the loop alive on a bad frame */ }
+
+      const m = result ? readPose(result) : null;
+      drawSkeleton(m);
+
+      if (state.mode === "squat") {
+        const out = stepSquat(m, now);
+        if (out && out.cue) setCue(out.cue.text, out.cue.kind, CFG.CUE_HOLD_MS);
+      } else {
+        const out = stepJump(m, now);
+        if (out && out.cue) setCue(out.cue.text, out.cue.kind, CFG.CUE_HOLD_MS);
+        else if (out && out.event === "takeoff") setCue("Take-off", "good", 900);
+        else if (out && out.event === "lost") setCue("Lost track of your feet — step back into frame", "warn", 2500);
+      }
+
+      if (now - state.lastHudAt > 80) {          // ~12 Hz text updates
+        state.lastHudAt = now;
+        updateHud(m, now);
+      }
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ------------------------------- controls -------------------------------- */
+function applyMode(mode) {
+  state.mode = mode;
+  el("modeSquat").classList.toggle("on", mode === "squat");
+  el("modeJump").classList.toggle("on", mode === "jump");
+  el("squatCard").style.display = mode === "squat" ? "" : "none";
+  el("jumpCard").style.display = mode === "jump" ? "" : "none";
+  el("armChip").style.display = mode === "jump" ? "" : "none";
+  el("chips").classList.toggle("three", mode !== "jump");
+  resetSquat(); resetJump();
+  state.cueUntil = 0;
+  setCue(mode === "squat"
+    ? "Squat — stand tall, then descend"
+    : "Squat jump — dip, swing the arms, leave the ground", "idle", 2000);
+}
+
+el("modeSquat").addEventListener("click", () => applyMode("squat"));
+el("modeJump").addEventListener("click", () => applyMode("jump"));
+el("reset").addEventListener("click", () => {
+  resetSquat(); resetJump();
+  setCue("Counters reset", "idle", 1500);
+});
+
+async function start() {
+  const btn = el("startBtn");
+  btn.disabled = true;
+  showVeil(true);
+  try {
+    if (!window.isSecureContext) throw Object.assign(new Error("insecure"), { code: "insecure" });
+    if (!state.pose) {
+      setStatus("Loading pose model…", false, true);
+      state.pose = await loadPose();
+    }
+    setStatus("Starting camera…", false, true);
+    await openCamera();
+    fitCanvas();
+    showVeil(false);
+    state.t0 = performance.now();
+    state.running = true;
+    resetSquat(); resetJump();
+    requestAnimationFrame(loop);
+  } catch (e) {
+    const msg = e && e.code === "insecure"
+      ? "This page has to be opened over https:// for the camera to work."
+      : (e && e.message && e.message.startsWith("Could not load")) ? e.message
+      : (state.pose ? cameraMessage(e) : "Could not load the pose model. Check your connection, then tap Retry.");
+    setStatus(msg, true, false);
+    btn.textContent = "Retry";
+    btn.disabled = false;
+    showVeil(true);
+  }
+}
+
+el("startBtn").addEventListener("click", start);
+
+/* boot: preload the model, then ask for the camera straight away */
+window.__mc = { state, squat, jump, CFG, readPose };   // handy for tuning in the console
+(async () => {
+  applyMode(CFG.DEFAULT_MODE);
+  fitCanvas();
+  try {
+    state.pose = await loadPose();
+    setStatus("Model ready. Tap to allow the camera.", false, false);
+    el("startBtn").disabled = false;
+    // try to start without a tap; browsers that need a gesture will show the button
+    start();
+  } catch (e) {
+    setStatus("Could not load the pose model. Check your connection, then tap Retry.", true, false);
+    el("startBtn").disabled = false;
+    el("startBtn").textContent = "Retry";
+  }
+})();
+</script>
+</body>
+</html>
