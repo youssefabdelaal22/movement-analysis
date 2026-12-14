@@ -460,6 +460,8 @@ const jump = {
   count: 0,
   scale: null,          // leg length in normalized image units
   sHip: null, sFoot: null,   // smoothed hip and foot lines
+  prevS: null, lastT: 0, falling: false,   // vertical velocity, for landing
+  minHip: Infinity, apexT: 0, apexDone: false,   // highest point of the flight
   hipBase: null,        // standing hip line
   footBase: null,       // ground line under the feet
   armed: false,         // a countermovement dip was seen
@@ -474,7 +476,7 @@ const jump = {
 
 function resetJump() {
   jump.count = 0; jump.scale = null; jump.hipBase = null; jump.footBase = null;
-  jump.sHip = null; jump.sFoot = null;
+  jump.sHip = null; jump.sFoot = null; jump.prevS = null; jump.lastT = 0; jump.falling = false;
   jump.armed = false; jump.airborne = false;
   jump.riseCount = jump.landCount = 0;
   jump.takeoffT = jump.landT = 0;
@@ -494,8 +496,15 @@ function stepJump(m, now) {
     return null;
   }
 
+  const dtMs = Math.max(1, now - (jump.lastT || now));
+  jump.lastT = now;
+  const prevS = jump.sHip;
   jump.sHip = jump.sHip === null ? m.hipY : jump.sHip * 0.6 + m.hipY * 0.4;
   jump.sFoot = jump.sFoot === null ? m.footY : jump.sFoot * 0.6 + m.footY * 0.4;
+  // vertical speed of the hips, in leg lengths per second; positive means moving down
+  const vN = (prevS === null || !jump.scale) ? 0 : ((jump.sHip - prevS) / dtMs * 1000) / jump.scale;
+  // on a slow device a whole jump can fall between two frames, so ask for fewer confirmations
+  const need = dtMs > 180 ? 1 : CFG.CONFIRM_FRAMES;
 
   const hipRise = (jump.hipBase - jump.sHip) / jump.scale;   // > 0 = hips above standing line
   const footRise = (jump.footBase - jump.sFoot) / jump.scale;// > 0 = feet above the ground line
@@ -515,13 +524,16 @@ function stepJump(m, now) {
     if (hipRise < -CFG.DIP || (m.knee !== null && m.knee < 130)) jump.armed = true;
 
     if (jump.armed && hipRise > CFG.LIFT && footRise > CFG.FOOT_LIFT) {
-      if (++jump.riseCount >= CFG.CONFIRM_FRAMES) {
+      if (++jump.riseCount >= need) {
         jump.airborne = true;
         jump.armed = false;
-        jump.takeoffT = now - (CFG.CONFIRM_FRAMES - 1) * (1000 / CFG.TARGET_FPS);
+        jump.takeoffT = now - (need - 1) * dtMs;
         jump.takeoffKnee = m.knee;
         jump.takeoffArm = m.arm;
         jump.armMax = m.arm;
+        jump.minHip = m.hipY;
+        jump.apexT = 0;
+        jump.apexDone = false;
         jump.riseCount = 0; jump.landCount = 0;
         return { event: "takeoff" };
       }
@@ -534,19 +546,38 @@ function stepJump(m, now) {
   // in the air
   if (m.arm !== null) jump.armMax = jump.armMax === null ? m.arm : Math.max(jump.armMax, m.arm);
   jump.liveFlight = now - jump.takeoffT;
+  if (!jump.apexDone) {
+    if (m.hipY < jump.minHip) { jump.minHip = m.hipY; jump.apexT = now; }        // highest point so far
+    else if (jump.apexT && m.hipY > jump.minHip + 0.01 * jump.scale) jump.apexDone = true;  // past the top
+  }
 
   const flight = jump.liveFlight;
-  if (flight > CFG.MAX_FLIGHT_MS) {                // never came down: tracking was lost
-    jump.airborne = false; jump.riseCount = 0; jump.landCount = 0;
+  if (flight > CFG.MAX_FLIGHT_MS) {                // never saw the landing: fall back to the apex
+    jump.airborne = false; jump.riseCount = 0; jump.landCount = 0; jump.falling = false;
     jump.hipBase = m.hipY; jump.footBase = m.footY;
+    if (jump.apexT > 0) {
+      const up = jump.apexT - jump.takeoffT;
+      const t = (2 * up) / 1000;
+      const height = CFG.G * t * t / 8 * 100;
+      if (t * 1000 >= CFG.MIN_FLIGHT_MS && height <= CFG.MAX_HEIGHT_CM) {
+        jump.count++;
+        jump.best = Math.max(jump.best, height);
+        jump.last = { flight: t * 1000, height, takeoffKnee: jump.takeoffKnee,
+                      armMax: jump.armMax, takeoffT: jump.takeoffT, landT: jump.apexT + up };
+        return { event: "land", cue: jumpCue(jump.last) };
+      }
+    }
     return { event: "lost" };
   }
 
-  // land when the feet are back on the ground line, or the hips are back at the standing line
-  if (footRise < CFG.LAND_FOOT || hipRise < 0.005) {
-    if (++jump.landCount >= CFG.CONFIRM_FRAMES) {
+  // land when the feet are back on the ground line, or when a body that was falling
+  // has stopped moving down — that needs no ground line, so a drifting baseline can't break it
+  if (vN > 0.4) jump.falling = true;
+  const settled = jump.falling && Math.abs(vN) < 0.25;
+  if (footRise < CFG.LAND_FOOT || settled) {
+    if (++jump.landCount >= need) {
       jump.landT = now;
-      jump.airborne = false; jump.riseCount = 0; jump.landCount = 0;
+      jump.airborne = false; jump.riseCount = 0; jump.landCount = 0; jump.falling = false;
       jump.hipBase = m.hipY; jump.footBase = m.footY;
 
       const t = flight / 1000;
