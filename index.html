@@ -170,6 +170,27 @@
     border-top-color:var(--accent);animation:sp .8s linear infinite;flex:none;
   }
   @keyframes sp{to{transform:rotate(360deg)}}
+
+  /* ---------- compact HUD: keep the body clear ---------- */
+  .hud{padding:calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));gap:6px}
+  .modes button{padding:9px 6px;font-size:13px}
+  .iconbtn{width:40px;height:40px;font-size:16px}
+  .counter{padding:5px 13px 6px;border-radius:16px;gap:7px}
+  .counter .num{font-size:clamp(34px,10vw,54px)}
+  .counter .unit{font-size:11px}
+  .counter .state{margin-left:8px;font-size:9.5px}
+  .chips{gap:5px}
+  .chip{padding:5px 4px;border-radius:11px}
+  .chip .k{font-size:9px;letter-spacing:.08em}
+  .chip .v{font-size:clamp(15px,4.6vw,20px);margin-top:1px}
+  .cue{min-height:34px;font-size:14px;padding:7px 10px;border-radius:13px}
+  .line{
+    font:600 12.5px/1.45 inherit;color:var(--dim);text-align:center;
+    background:var(--panel);border:1px solid var(--line);border-radius:13px;
+    padding:7px 10px;backdrop-filter:blur(14px);
+  }
+  .line b{color:var(--ink);font-weight:700}
+  .foot{font-size:8.5px;line-height:1.3;padding:1px 6px 0}
 </style>
 </head>
 <body>
@@ -205,34 +226,7 @@
 
   <div class="cue idle" id="cue">Loading…</div>
 
-  <!-- squat panel -->
-  <div class="card" id="squatCard">
-    <h2>Last rep</h2>
-    <div class="bigrow">
-      <span class="n" id="romBig">–<small>°</small></span>
-      <span class="tag">knee range of motion</span>
-    </div>
-    <div class="stats">
-      <div class="stat"><span class="k">Down</span><span class="v" id="downV">–</span></div>
-      <div class="stat"><span class="k">Up</span><span class="v" id="upV">–</span></div>
-      <div class="stat"><span class="k">Depth</span><span class="v" id="depthV">–</span></div>
-    </div>
-  </div>
-
-  <!-- jump panel -->
-  <div class="card" id="jumpCard" style="display:none">
-    <h2>Last jump</h2>
-    <div class="bigrow">
-      <span class="n" id="heightBig">–<small>cm</small></span>
-      <span class="state" id="airState"><i></i><span id="airLabel">on ground</span></span>
-    </div>
-    <div class="stats">
-      <div class="stat"><span class="k">Flight</span><span class="v" id="flightV">–</span></div>
-      <div class="stat"><span class="k">Take-off knee</span><span class="v" id="toKneeV">–</span></div>
-      <div class="stat"><span class="k">Arm max</span><span class="v" id="armMaxV">–</span></div>
-    </div>
-    <div class="meta" id="jumpMeta">Take-off – · Landing – · Best –</div>
-  </div>
+  <div class="line" id="stats">Down – · Up – · Range – · Depth –</div>
 
   <div class="foot">
     <b>Estimated, not measured.</b> One phone camera, 3D pose model. Jump height comes from flight time
@@ -670,30 +664,19 @@ function updateHud(m, now) {
     ? (n === 1 ? "rep" : "reps")
     : (n === 1 ? "jump" : "jumps");
 
+  // one compact line of numbers, so the panels stay out of the way of the camera
+  const line = el("stats");
   if (state.mode === "squat") {
     const r = squat.last;
-    el("romBig").innerHTML = r ? Math.round(r.rom) + "<small>°</small>" : "–<small>°</small>";
-    el("downV").textContent = r ? fmtSec(r.down) : "–";
-    el("upV").textContent = r ? fmtSec(r.up) : "–";
-    el("depthV").innerHTML = r ? Math.round(r.minKnee) + "<small>°</small>" : "–";
+    line.innerHTML = r
+      ? `Down <b>${fmtSec(r.down)}</b> · Up <b>${fmtSec(r.up)}</b> · Range <b>${Math.round(r.rom)}°</b> · Depth <b>${Math.round(r.minKnee)}°</b>`
+      : "Down – · Up – · Range – · Depth –";
   } else {
     const j = jump.last;
-    el("heightBig").innerHTML = j ? Math.round(j.height) + "<small>cm</small>" : "–<small>cm</small>";
-    el("flightV").textContent = j ? fmtSec(j.flight) : "–";
-    el("toKneeV").innerHTML = j && j.takeoffKnee !== null ? Math.round(j.takeoffKnee) + "<small>°</small>" : "–";
-    el("armMaxV").innerHTML = j && j.armMax !== null ? Math.round(j.armMax) + "<small>°</small>" : "–";
-    el("jumpMeta").textContent = j
-      ? `Take-off ${((j.takeoffT - state.t0) / 1000).toFixed(2)}s · Landing ${((j.landT - state.t0) / 1000).toFixed(2)}s · Best ${Math.round(jump.best)} cm`
-      : `Take-off – · Landing – · Best ${jump.best > 0 ? Math.round(jump.best) + " cm" : "–"}`;
-
-    const st = el("airState"), lbl = el("airLabel");
-    if (jump.airborne) {
-      st.className = "state air";
-      lbl.textContent = "air " + (jump.liveFlight / 1000).toFixed(2) + "s";
-    } else {
-      st.className = "state ground";
-      lbl.textContent = "on ground";
-    }
+    const air = jump.airborne ? `<b>In the air ${(jump.liveFlight / 1000).toFixed(2)}s</b> · ` : "";
+    line.innerHTML = air + (j
+      ? `Height <b>${Math.round(j.height)} cm</b> · Flight <b>${fmtSec(j.flight)}</b> · Knee at take-off <b>${Math.round(j.takeoffKnee)}°</b> · Arm <b>${Math.round(j.armMax)}°</b> · Best <b>${Math.round(jump.best)} cm</b>`
+      : "Height – · Flight – · Knee at take-off – · Arm – · Best " + (jump.best > 0 ? `<b>${Math.round(jump.best)} cm</b>` : "–"));
   }
 
   // what the tracker can see right now
@@ -841,8 +824,9 @@ function applyMode(mode) {
   state.mode = mode;
   el("modeSquat").classList.toggle("on", mode === "squat");
   el("modeJump").classList.toggle("on", mode === "jump");
-  el("squatCard").style.display = mode === "squat" ? "" : "none";
-  el("jumpCard").style.display = mode === "jump" ? "" : "none";
+  el("stats").innerHTML = mode === "squat"
+    ? "Down – · Up – · Range – · Depth –"
+    : "Height – · Flight – · Knee at take-off – · Arm – · Best –";
   el("armChip").style.display = mode === "jump" ? "" : "none";
   el("chips").classList.toggle("three", mode !== "jump");
   resetSquat(); resetJump();
