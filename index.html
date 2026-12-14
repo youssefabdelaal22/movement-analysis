@@ -320,6 +320,9 @@ const state = {
   cueKind: "idle",
   frames: 0,
   errCount: 0,
+  delegate: null,
+  delegateChecked: false,
+  switching: false,
   events: [],
   last: null
 };
@@ -742,7 +745,7 @@ function updateHud(m, now) {
 }
 
 /* ------------------------------- detection ------------------------------- */
-async function loadPose() {
+async function loadPose(which) {
   const fileset = await FilesetResolver.forVisionTasks(CFG.WASM_URL);
   const opts = (delegate) => ({
     baseOptions: { modelAssetPath: CFG.MODEL_URL, delegate },
@@ -752,6 +755,7 @@ async function loadPose() {
     minPosePresenceConfidence: 0.5,
     minTrackingConfidence: 0.5
   });
+  if (which === "CPU") return PoseLandmarker.createFromOptions(fileset, opts("CPU"));
   try {
     return await PoseLandmarker.createFromOptions(fileset, opts("GPU"));
   } catch (e) {
@@ -841,6 +845,21 @@ function loop() {
         else if (out && out.event === "lost") setCue("Lost track of your feet — step back into frame", "warn", 2500);
       }
 
+      // a GPU path that works but crawls is as useless as a broken one: fall back to CPU
+      if (!state.delegateChecked && state.t0 && now - state.t0 > 2500) {
+        state.delegateChecked = true;
+        const fps = state.frames / ((now - state.t0) / 1000);
+        if (fps < 6 && state.delegate === "GPU" && !state.switching) {
+          state.switching = true;
+          loadPose("CPU").then((p2) => {
+            try { state.pose.close(); } catch (e) {}
+            state.pose = p2; state.delegate = "CPU";
+            state.frames = 0; state.t0 = performance.now(); state.delegateChecked = true;
+            setCue("Running in a slower but steadier mode", "idle", 2500);
+          }).catch(() => { state.switching = false; });
+        }
+      }
+
       if (now - state.lastHudAt > 80) {          // ~12 Hz text updates
         state.lastHudAt = now;
         updateHud(m, now);
@@ -882,7 +901,9 @@ async function start() {
     if (!window.isSecureContext) throw Object.assign(new Error("insecure"), { code: "insecure" });
     if (!state.pose) {
       setStatus("Loading pose model…", false, true);
-      state.pose = await loadPose();
+      const forceCPU = new URLSearchParams(location.search).has("cpu");
+      state.pose = await loadPose(forceCPU ? "CPU" : "GPU");
+      state.delegate = forceCPU ? "CPU" : "GPU";
     }
     setStatus("Starting camera…", false, true);
     await openCamera();
@@ -912,7 +933,9 @@ window.__mc = { state, squat, jump, CFG, readPose, stepJump, stepSquat };   // h
   applyMode(CFG.DEFAULT_MODE);
   fitCanvas();
   try {
-    state.pose = await loadPose();
+    const forceCPU = new URLSearchParams(location.search).has("cpu");
+    state.pose = await loadPose(forceCPU ? "CPU" : "GPU");
+    state.delegate = forceCPU ? "CPU" : "GPU";
     setStatus("Model ready. Tap to allow the camera.", false, false);
     el("startBtn").disabled = false;
     // try to start without a tap; browsers that need a gesture will show the button
