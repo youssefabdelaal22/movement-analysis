@@ -70,6 +70,10 @@
     text-shadow:0 2px 18px rgba(0,0,0,.5);
   }
   .counter .unit{font:700 13px/1 inherit;color:var(--dim);letter-spacing:.16em;text-transform:uppercase}
+  .counter .state{margin-left:10px;align-self:center;font-size:10px;letter-spacing:.1em}
+  .state.none i{background:var(--bad);box-shadow:none}
+  .state.part i{background:var(--warn);box-shadow:0 0 10px rgba(255,179,71,.6)}
+  .state.ok i{background:var(--accent);box-shadow:0 0 10px rgba(55,224,160,.7)}
 
   .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
   .chips.three{grid-template-columns:repeat(3,1fr)}
@@ -187,6 +191,7 @@
   <div class="counter">
     <span class="num" id="count">0</span>
     <span class="unit" id="countLabel">reps</span>
+    <span class="state none" id="track"><i></i><span id="trackLabel">no body</span></span>
   </div>
 
   <div class="chips three" id="chips">
@@ -244,6 +249,7 @@
       <li><b>Squat</b> — counts reps from the knee angle, shows down time, up time and knee range.</li>
       <li><b>Squat jump</b> — finds take-off and landing, flight time, jump height and arm swing.</li>
       <li>Nothing is uploaded and nothing is stored.</li>
+      <li>If the angles stay as dashes, step back until your feet are in view.</li>
     </ul>
     <button class="go" id="startBtn" disabled>Tap to start camera</button>
   </div>
@@ -268,10 +274,10 @@ const CFG = {
   MIN_REP_MS: 600,      // anything faster than this is not counted as a rep
 
   // --- squat jump ---
-  LIFT: 0.045,           // hips must rise this fraction of leg length to call take-off
-  FOOT_LIFT: 0.035,      // and the feet must leave the ground by this fraction of leg length
+  LIFT: 0.025,           // hips must rise this fraction of leg length to call take-off
+  FOOT_LIFT: 0.015,      // and the feet must leave the ground by this fraction of leg length
   LAND_FOOT: 0.02,      // feet back within this of the ground line = landed
-  DIP: 0.12,            // hips dropping this much below the standing line arms a jump
+  DIP: 0.06,             // hips dropping this much below the standing line arms a jump
   CONFIRM_FRAMES: 2,    // consecutive frames needed to call take-off or landing
   MAX_FLIGHT_MS: 1100,  // longer than this and we lost tracking, not a jump
   MIN_FLIGHT_MS: 90,
@@ -281,7 +287,7 @@ const CFG = {
   ARM_SWING_MIN: 90,    // arm angle under this at take-off = arms did not come up
 
   // --- shared ---
-  MIN_VIS: 0.5,         // landmark visibility needed to trust an angle
+  MIN_VIS: 0.3,         // landmark visibility needed to trust an angle
   TARGET_FPS: 30,
   CUE_HOLD_MS: 3500,
   WASM_URL: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm",
@@ -317,7 +323,11 @@ const state = {
   fps: 0,
   lastHudAt: 0,
   cueUntil: 0,
-  cueKind: "idle"
+  cueKind: "idle",
+  frames: 0,
+  errCount: 0,
+  events: [],
+  last: null
 };
 
 /* ------------------------------- geometry -------------------------------- */
@@ -335,8 +345,8 @@ const vis = (lm, i) => (lm && lm[i] && typeof lm[i].visibility === "number") ? l
 /* --------------------------- per-frame metrics --------------------------- */
 function readPose(result) {
   const nlm = result && result.landmarks && result.landmarks[0];
-  if (!nlm || nlm.length < 29) return null;
-  const wlm = (result.worldLandmarks && result.worldLandmarks[0] && result.worldLandmarks[0].length >= 29)
+  if (!nlm || nlm.length < 25) return null;
+  const wlm = (result.worldLandmarks && result.worldLandmarks[0] && result.worldLandmarks[0].length >= 25)
     ? result.worldLandmarks[0] : null;
   const P = wlm || nlm;
 
@@ -371,7 +381,7 @@ function readPose(result) {
   const footY = Math.max(nlm[27].y, nlm[28].y);
   const legLen = Math.abs(footY - hipY);
 
-  return { nlm, side, knee, hip, torso, arm, hipY, footY, legLen, ok: knee !== null };
+  return { nlm, side, knee, hip, torso, arm, hipY, footY, legLen, seen: true, ok: knee !== null };
 }
 
 /* ------------------------------ squat logic ------------------------------ */
@@ -481,10 +491,12 @@ function resetJump() {
 function stepJump(m, now) {
   if (!m || m.legLen < 0.05) return null;
 
-  if (jump.scale === null) {                       // first frames: learn the standing lines
+  if (jump.scale === null) {                       // learn the standing lines while he stands
+    if (m.knee !== null && m.knee < 140) return null;
     jump.scale = m.legLen;
     jump.hipBase = m.hipY;
     jump.footBase = m.footY;
+    jump.sHip = m.hipY; jump.sFoot = m.footY;
     return null;
   }
 
@@ -496,9 +508,15 @@ function stepJump(m, now) {
 
   if (!jump.airborne) {
     // track the standing lines slowly, and watch for the countermovement
-    jump.scale = jump.scale * 0.98 + m.legLen * 0.02;
-    jump.hipBase = jump.hipBase * 0.97 + m.hipY * 0.03;
-    jump.footBase = jump.footBase * 0.97 + m.footY * 0.03;
+    // the standing lines only follow him while he is actually standing still and tall,
+    // so a squat or a jump can never drag the baseline along with it
+    const standing = (m.knee === null || m.knee > CFG.STAND_ANGLE - 12)
+      && Math.abs(hipRise) < 0.06 && Math.abs(footRise) < 0.06;
+    if (standing) {
+      jump.scale = jump.scale * 0.97 + m.legLen * 0.03;
+      jump.hipBase = jump.hipBase * 0.9 + m.hipY * 0.1;
+      jump.footBase = jump.footBase * 0.9 + m.footY * 0.1;
+    }
 
     if (hipRise < -CFG.DIP || (m.knee !== null && m.knee < 130)) jump.armed = true;
 
@@ -530,7 +548,8 @@ function stepJump(m, now) {
     return { event: "lost" };
   }
 
-  if (footRise < CFG.LAND_FOOT) {
+  // land when the feet are back on the ground line, or the hips are back at the standing line
+  if (footRise < CFG.LAND_FOOT || hipRise < 0.005) {
     if (++jump.landCount >= CFG.CONFIRM_FRAMES) {
       jump.landT = now;
       jump.airborne = false; jump.riseCount = 0; jump.landCount = 0;
@@ -677,10 +696,24 @@ function updateHud(m, now) {
     }
   }
 
+  // what the tracker can see right now
+  const dot = el("track"), dotLabel = el("trackLabel");
+  if (state.errCount > 15) {
+    dot.className = "state none"; dotLabel.textContent = "tracker error";
+  } else if (!m) {
+    dot.className = "state none"; dotLabel.textContent = "no body";
+  } else if (m.knee === null) {
+    dot.className = "state part"; dotLabel.textContent = "body seen";
+  } else {
+    dot.className = "state ok"; dotLabel.textContent = "tracking";
+  }
+
   // live cue when nothing fresh is being held
   if (now > state.cueUntil) {
-    if (!m || m.knee === null) {
-      setCue("Step into frame — whole body in view", "idle");
+    if (!m) {
+      setCue("Step back until your whole body, feet included, is in frame", "idle");
+    } else if (m.knee === null) {
+      setCue("Body seen — step back so both feet are in view", "warn");
     } else if (state.mode === "squat") {
       if (m.torso !== null && m.torso > CFG.LEAN_MAX) setCue(`Torso leaning ${Math.round(m.torso)}° — chest up`, "warn");
       else if (m.knee < CFG.STAND_ANGLE) setCue(`Knee ${Math.round(m.knee)}° — target ${CFG.DEPTH_TARGET}° at the bottom`, "idle");
@@ -773,7 +806,11 @@ function loop() {
       let result = null;
       try {
         result = state.pose.detectForVideo(video, now);
-      } catch (e) { /* keep the loop alive on a bad frame */ }
+        state.frames++;
+      } catch (e) {
+        state.errCount++;
+        if (state.errCount === 1) console.error("pose tracker:", e && e.message);
+      }
 
       const m = result ? readPose(result) : null;
       state.last = m;               // last frame's metrics, for tuning from the console
@@ -784,6 +821,7 @@ function loop() {
         if (out && out.cue) setCue(out.cue.text, out.cue.kind, CFG.CUE_HOLD_MS);
       } else {
         const out = stepJump(m, now);
+        if (out && out.event) { state.events.push([Math.round(now - state.t0), out.event, Math.round(jump.liveFlight)]); if (state.events.length > 60) state.events.shift(); }
         if (out && out.cue) setCue(out.cue.text, out.cue.kind, CFG.CUE_HOLD_MS);
         else if (out && out.event === "takeoff") setCue("Take-off", "good", 900);
         else if (out && out.event === "lost") setCue("Lost track of your feet — step back into frame", "warn", 2500);
@@ -854,7 +892,7 @@ async function start() {
 el("startBtn").addEventListener("click", start);
 
 /* boot: preload the model, then ask for the camera straight away */
-window.__mc = { state, squat, jump, CFG, readPose };   // handy for tuning in the console
+window.__mc = { state, squat, jump, CFG, readPose, stepJump, stepSquat };   // handy for tuning in the console
 (async () => {
   applyMode(CFG.DEFAULT_MODE);
   fitCanvas();
